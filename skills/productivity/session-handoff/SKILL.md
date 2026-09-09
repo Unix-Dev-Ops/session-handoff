@@ -1,0 +1,245 @@
+---
+name: session-handoff
+description: "Use when wrapping a chat into a file for the next session."
+version: 1.0.0
+author: Vituvo
+license: MIT
+platforms: [linux, macos, windows]
+metadata:
+  hermes:
+    tags: [sessions, handoff, continuation, productivity]
+    category: productivity
+    related_skills: [session-librarian, showskills]
+---
+
+# session-handoff
+
+Hermes skill for ending a chat window cleanly: compact the current conversation into a disk-verified handoff file, then give the user a one-click prompt that opens the next window with a Roman-numeral title.
+
+This is **not** the Hermes core command `/handoff`. Core `/handoff` transfers a live session to Telegram, Discord, or another gateway platform. This skill writes a file so a **new** agent in a **new** chat can continue the work.
+
+Slash (after this skill is installed under `~/.hermes/skills/`): **`/session-handoff`**
+
+Optional args after the slash are the focus of the *next* session, not a filename.
+
+```text
+/session-handoff
+/session-handoff finish the showskills plugin enable path
+```
+
+## Overview
+
+Long Hermes Desktop chats die in two ways: the context window fills, or the human starts a fresh window and the next agent has no idea what was decided. This skill is the standard wrap.
+
+You (the agent) must:
+
+1. Write a handoff markdown file to the OS temp directory (not the workspace).
+2. Verify it on disk (path + byte size).
+3. End the reply with a fenced three-line prompt the user can paste into a new chat.
+
+Do not claim you renamed the next window. You cannot. The prompt tells the *user* what to name it.
+
+## When to Use
+
+Use this skill when any of these are true:
+
+- The user types `/session-handoff`.
+- The user asks to wrap, continue in a new chat, write a handoff file, or "pass this to the next window."
+- The session is about to be compacted or abandoned and the work is not done.
+- You are about to hit context limits and the next agent will need a cold start.
+
+Do **not** use this skill when:
+
+- The user wants `/handoff` to a messenger (Telegram/Discord). That is the core command.
+- The user only wants a title change (`/title`). No file.
+- The user wants to fork in-place (`/branch`). Same session store, not a new window.
+
+## Slash vs core `/handoff`
+
+| Token | Owner | Effect |
+| --- | --- | --- |
+| `/session-handoff` | this skill | Summarize, write `/tmp/...`, emit the three-line next-window prompt |
+| `/handoff` | Hermes core (`COMMAND_REGISTRY`) | Hand the *current* session to a messaging platform |
+
+Hermes skips auto-registering a skill slash when the slug collides with a builtin. That is why the old local skill named `handoff` could never own `/handoff`. Never rename this skill back to `handoff`.
+
+If someone types `/handoff` expecting a file, stop and say: use `/session-handoff`.
+
+## Procedure
+
+### 1. Resolve titles
+
+- **Current window title:** `hermes sessions list` (or `HERMES_SESSION_ID` + that list). Use the session title, not a guess from the first user line if the title was already set.
+- **Next window title:** current title with a trailing Roman numeral incremented by 1 (rules below).
+- If the user passed args, those args describe *what the next session will focus on*. Put that in the handoff TL;DR and Open items. Do not put args in the filename unless they are a short slug.
+
+### 2. Write the file
+
+Save under the OS temp dir:
+
+- Linux/macOS: `/tmp/`
+- Prefer a stable, speakable name: `/tmp/session-handoff-<short-slug>.md`
+- Slug from the current title: lowercase, hyphens, ASCII. Example: `Daystar Hermes bots II` -> `/tmp/session-handoff-daystar-hermes-bots.md`
+- If that path exists from an older wrap of the *same* topic, overwrite only when this wrap is a replacement. Otherwise add `-<YYYYMMDD-HHMM>`.
+
+Do **not** write into the workspace, `~/.hermes/skills/`, or git trees.
+
+Redact secrets: API keys, tokens, passwords, `.env` values, personal addresses, auth headers. If a value looks like a secret, omit it and say so in Reference ("redacted").
+
+Do not paste whole specs, diffs, or books. Link the path or URL.
+
+### 3. Document structure
+
+Use this order. Drop a section only if it has no content.
+
+1. **TL;DR** - one paragraph: what happened + what is still open. The next agent should be able to act from this alone.
+2. **Environment** - machine, install paths, versions, models/tools that affect the work. Facts only.
+3. **What was done** - numbered, disk-verified items. Each line is action + evidence (command output, file path, version). No "we discussed."
+4. **Open item(s)** - the actually actionable leftovers. Each item has a next step (command, URL, or decision). This is the most important section after TL;DR.
+5. **Reference** - config values, how something works, gotchas. Not a todo list.
+6. **Suggested skills** - skills the next agent should `skill_view` before acting.
+7. **Reference: related sessions** - `@session:<id>` links. Do not dump transcripts.
+
+Vituvo-specific facts that belong in Environment when relevant:
+
+- Machine: sparky.local (DGX Spark) via bambino.local SSH; Hermes home `/home/.vituvo/.hermes`
+- No sudo, no package installs, no symlinks, no project moves without an explicit yes *in that turn*
+- Skills live under `~/.hermes/skills/`. Do not write outside `~/.hermes/` if avoidable
+- Config source of truth: `~/.hermes/config.yaml`. Backups only in `~/.hermes/.zzz-save/config-files-default/`
+- Memory: zvec-memory. Honcho is retired. Do not reintroduce Honcho
+
+### 4. Verify the write
+
+After `write_file` (or equivalent):
+
+- Confirm the path exists
+- Report **absolute path** and **byte size** in your reply
+- Disk evidence wins. A successful tool call is not proof the body is correct. Re-read if the write was large or the next agent will treat TL;DR as law
+
+### 5. Emit the handoff prompt (always)
+
+End the reply with a **fenced code block** (copy-paste, one click) containing exactly three lines, placeholders filled:
+
+```
+Read the handoff file created for this chat window titled "<CurrentWindowTitle>":
+<handoff file path>
+Name the next chat window "<NextWindowTitle>"
+```
+
+Rules:
+
+- `<CurrentWindowTitle>` - title of the window being wrapped
+- `<handoff file path>` - absolute path just verified
+- `<NextWindowTitle>` - current title with Roman numeral + 1 (below)
+- The code block is an instruction **to the user**. Do not claim you renamed anything
+- Do not wrap those three lines in extra prose inside the fence
+
+## Roman numerals for the next title
+
+Parse a trailing Roman numeral on the current title (space + numeral at the end).
+
+- No numeral (`Daystar Hermes bots`) -> append ` II` -> `Daystar Hermes bots II`
+- ` II` -> ` III`
+- ` III` -> ` IV`
+- ` IV` -> ` V`
+- And so on
+
+Conversion:
+
+1. Strip trailing whitespace
+2. If the last token is in `{I, II, III, IV, V, VI, VII, VIII, IX, X, XI, XII, XIII, XIV, XV, XVI, XVII, XVIII, XIX, XX, ...}` treat it as the current ordinal
+3. Integer += 1, render Roman, join with a single space
+
+Common values:
+
+| n | Roman |
+| --- | --- |
+| 1 | I (we skip emitting I; the first sequel is II) |
+| 2 | II |
+| 3 | III |
+| 4 | IV |
+| 5 | V |
+| 6 | VI |
+| 7 | VII |
+| 8 | VIII |
+| 9 | IX |
+| 10 | X |
+
+If the title already ends in ` II` and the user is wrapping *this* sequel, next is ` III`. Do not jump to `IV`. Do not use Arabic `2`.
+
+## What the next agent should do with the prompt
+
+The three-line prompt is the first user message in the new window. The next agent:
+
+1. Reads the file (tools, not memory)
+2. Names/renames that session to `<NextWindowTitle>` if it can (`hermes sessions rename <id> ...`). If it cannot change the Desktop tab title, it still uses that string in `/title` or `hermes sessions rename`
+3. Loads **Suggested skills** before acting
+4. Picks up **Open item(s)** - does not redo **What was done**
+
+## Wiring (this machine)
+
+Live skill Hermes loads:
+
+```text
+~/.hermes/skills/productivity/session-handoff/SKILL.md
+```
+
+GitHub staging (push out, not the live path):
+
+```text
+~/.hermes/hermes-skills-manager/local/session-handoff/
+```
+
+Standing rule (SOUL.md): wrapping a chat for a new window always uses this skill. Builtin `/handoff` is messenger-only.
+
+After install or rename, the user (or you, if asked) should `/reload-skills` so `/session-handoff` appears. This session's slash map is frozen until reload or a new session.
+
+Do not patch `hermes_cli/commands.py` to steal `/handoff`.
+
+## Common Pitfalls
+
+- **Calling it `/handoff`.** Builtin wins. The file never gets written. Use `/session-handoff`.
+- **Skipping disk verify.** Next agent reads a missing path and stalls.
+- **Writing into the workspace.** Temp dir only.
+- **Dumping the whole chat.** The file is a brief, not a transcript. Use `@session:` links.
+- **Inventing Open items.** If nothing is open, say so. Do not pad.
+- **Leaving secrets in.** Redact. Prefer "token in `.env` as XAI_API_KEY" over the value.
+- **Claiming you renamed the next Desktop tab.** You did not. The user pastes the prompt.
+- **Arabic sequel numbers.** `Daystar Hermes bots 2` is wrong. `Daystar Hermes bots II` is right.
+- **Re-doing completed work** in the next session because What was done was vague. Each done item needs a path or command output.
+- **disable-model-invocation.** That is Claude Code frontmatter. Hermes ignores it for slash registration. Do not add it back; we *want* `/session-handoff` to load this body into the model.
+
+## Verification Checklist
+
+- [ ] File exists at an absolute `/tmp/...` path
+- [ ] Byte size reported in the reply
+- [ ] TL;DR is one paragraph and actionable alone
+- [ ] Open items have concrete next steps
+- [ ] Secrets redacted
+- [ ] Suggested skills listed (or section omitted because none)
+- [ ] Reply ends with the three-line fenced prompt
+- [ ] Next title uses Roman numerals, not digits
+- [ ] No claim that the next window was renamed by the agent
+- [ ] You did not invoke core `/handoff`
+
+## Examples
+
+User: `/session-handoff`
+
+You write `/tmp/session-handoff-daystar-hermes-bots.md`, verify 6965 bytes, then end with:
+
+```
+Read the handoff file created for this chat window titled "Daystar Hermes bots":
+/tmp/session-handoff-daystar-hermes-bots.md
+Name the next chat window "Daystar Hermes bots II"
+```
+
+User: `/session-handoff enable showskills plugin only`
+
+Same structure, but TL;DR and Open items are scoped to enabling the plugin. Do not drag in parked work (Botmaker, etc.) unless it blocks that focus.
+
+## Related
+
+- `session-librarian` - rename/archive sessions; does not write a handoff file
+- `showskills` - catalog of skills; `/showskills` is a plugin slash
+- Hermes core `/title`, `/branch`, `/save` - different jobs
