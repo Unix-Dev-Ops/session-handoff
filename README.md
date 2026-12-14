@@ -26,6 +26,31 @@ This repo is the skill. It does not contain chat transcripts.
 
 This is not the core slash `/handoff`. That command hands a live session to Telegram or Discord. This skill writes a file so a new chat can continue the work. The slug stays `session-handoff` so it does not collide with that builtin.
 
+A made-up wrap looks like this. The file is short. The last three lines are what you paste into the next chat.
+
+```text
+# Handoff: Skill: lighthouse II
+
+## TL;DR
+The lighthouse skill now writes a nightly report. The cron job is not scheduled yet. Next window should add that job and stop.
+
+## What was done
+1. Wrote skills/productivity/lighthouse/SKILL.md. The file is 4,102 bytes.
+2. Confirmed /lighthouse opens the last report. Exit 0.
+
+## Open item(s)
+1. Schedule the nightly job. Command: hermes cron create --name lighthouse-nightly
+
+## Suggested skills
+- lighthouse
+```
+
+```text
+Read the handoff file created for this chat window titled "Skill: lighthouse II":
+/tmp/session-handoff-skill-lighthouse.md
+Name the next chat window "Skill: lighthouse III"
+```
+
 ## Install
 
 ```bash
