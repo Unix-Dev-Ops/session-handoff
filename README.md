@@ -4,24 +4,29 @@
 [![Category](https://img.shields.io/badge/category-productivity-0ea5e9?style=flat-square)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 
-> Wrap a Hermes chat into a disk-verified handoff file, then open the next window with a Roman-numeral title.
+**Version 1.0.0** - wrap a Hermes chat into a file for the next window.
 
-**Current skill version: v1.0.0**
+![session-handoff hero - the next window](docs/assets/session-handoff-hero.png)
 
-This is a **Hermes Agent skill**. It is **not** the core slash `/handoff` (that command hands a live session to Telegram/Discord).
+## What is in this repo
 
-| You want | Use |
-| --- | --- |
-| Summarize this window, write `/tmp/...`, continue in a new chat | **`/session-handoff`** (this skill) |
-| Move the live session onto a messenger | Core `/handoff` |
+| File | What it is |
+|------|------------|
+| `skills/productivity/session-handoff/SKILL.md` | The rules. `version: 1.0.0` in frontmatter. |
+| `docs/assets/session-handoff-hero.png` | 1536 x 1024 image above. |
 
-## Why this exists
+```text
+skills/productivity/session-handoff/
+  SKILL.md
+docs/assets/
+  session-handoff-hero.png
+```
 
-Hermes Desktop chats die when the context window fills or you open a fresh window. The next agent then re-litigates decisions that were already made. `session-handoff` is the standard wrap: a short markdown brief on disk plus a three-line prompt you paste into the new chat.
+This repo is the skill. It does not contain chat transcripts.
 
-The old local skill was named `handoff`. Hermes refused to bind `/handoff` because the core command already owns that slug. This package is the rename that actually wires a slash.
+This is not the core slash `/handoff`. That command hands a live session to Telegram or Discord. This skill writes a file so a new chat can continue the work. The slug stays `session-handoff` so it does not collide with that builtin.
 
-## Install (Hermes drop-in)
+## Install
 
 ```bash
 git clone https://github.com/Unix-Dev-Ops/session-handoff.git
@@ -30,6 +35,8 @@ cp -a session-handoff/skills/productivity/session-handoff \
   ~/.hermes/skills/productivity/
 ```
 
+That lands at `~/.hermes/skills/productivity/session-handoff/`. Load it by name (`session-handoff`). Do not also copy it into a Hermes profile. A second copy stops tracking this tree the day either one is edited.
+
 In a Hermes session:
 
 ```text
@@ -37,55 +44,30 @@ In a Hermes session:
 /session-handoff
 ```
 
-Optional args are the **focus of the next session**, not a filename:
+Optional args are the focus of the next session, not a filename:
 
 ```text
-/session-handoff finish enabling the showskills plugin
+/session-handoff finish enabling the plugin
 ```
 
-## What it produces
+## What it does
 
-1. A markdown file under the OS temp dir (Linux/macOS: `/tmp/session-handoff-<slug>.md`).
-2. A reply that reports the **absolute path** and **byte size**.
-3. A fenced three-line prompt:
+`/session-handoff` writes a short markdown brief in the OS temp directory, checks the path and byte size, then ends with a three-line prompt for the next window.
 
-```text
-Read the handoff file created for this chat window titled "<CurrentWindowTitle>":
-<absolute path>
-Name the next chat window "<CurrentWindowTitle> II"
-```
+| Command | What it does |
+|---------|----------------|
+| `/session-handoff` | Wrap this window. |
+| `/session-handoff <focus>` | Same wrap, with that focus in the open items. |
 
-Sequel titles use Roman numerals (`II`, `III`, `IV`), never Arabic `2`.
+Linux and macOS write under `/tmp/`. Windows writes under the `TEMP` folder, usually `%LOCALAPPDATA%\Temp`. The file name is `session-handoff-<slug>.md`.
 
-The agent cannot rename the next Desktop tab. You paste the prompt into a new window (or `/title` / `hermes sessions rename` in that session).
+A worthy title keeps its words. The next window only raises the Roman numeral (`II`, `III`, `IV`). A bad title (a cut fragment, a date, or `New chat`) is replaced with `Skill: <name>`, `Plugin: <name>`, or `Kind: Short name`.
 
-## Package layout
+The agent cannot rename a window that does not exist yet. Paste the three-line prompt into the new chat.
 
-```text
-skills/productivity/session-handoff/
-  SKILL.md          # law the agent follows (this is the product)
-README.md           # humans
-LICENSE             # MIT
-GITHUB-SETUP.md     # first push to Unix-Dev-Ops/session-handoff
-CONTRIBUTING.md
-```
+## Contributing
 
-Live path Hermes reads: `~/.hermes/skills/productivity/session-handoff/SKILL.md`  
-Staging path on the author machine: `~/.hermes/hermes-skills-manager/local/session-handoff/`
-
-## Standing rule (SOUL / AGENTS)
-
-```text
-Wrapping a chat for a new window: /session-handoff.
-Do not use builtin /handoff for that (messenger transfer only).
-```
-
-## Related
-
-| Project | Role |
-| --- | --- |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | The agent this skill serves |
-| [session-librarian](https://github.com/NousResearch/hermes-agent) (bundled) | Rename/archive sessions; no handoff file |
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Author
 

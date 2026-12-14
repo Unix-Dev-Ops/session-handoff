@@ -58,7 +58,7 @@ Do **not** use this skill when:
 
 | Token | Owner | Effect |
 | --- | --- | --- |
-| `/session-handoff` | this skill | Summarize, write `/tmp/...`, emit the three-line next-window prompt |
+| `/session-handoff` | this skill | Summarize, write a file in the OS temp dir, emit the three-line next-window prompt |
 | `/handoff` | Hermes core (`COMMAND_REGISTRY`) | Hand the *current* session to a messaging platform |
 
 Hermes skips auto-registering a skill slash when the slug collides with a builtin. That is why the old local skill named `handoff` could never own `/handoff`. Never rename this skill back to `handoff`.
@@ -69,17 +69,26 @@ If someone types `/handoff` expecting a file, stop and say: use `/session-handof
 
 ### 1. Resolve titles
 
-- **Current window title:** `hermes sessions list` (or `HERMES_SESSION_ID` + that list). Use the session title, not a guess from the first user line if the title was already set.
-- **Next window title:** current title with a trailing Roman numeral incremented by 1 (rules below).
-- If the user passed args, those args describe *what the next session will focus on*. Put that in the handoff TL;DR and Open items. Do not put args in the filename unless they are a short slug.
+- **Current window title:** read `sessions.title` from the session store. Do not use `hermes sessions list`. That table cuts the Title column at about 25 characters, and the cut name then lands in the handoff prompt.
+  `sqlite3 "$HERMES_HOME/state.db" "SELECT title FROM sessions WHERE id='$HERMES_SESSION_ID';"`
+  `$HERMES_HOME` is this session's profile home. Fall back to the list only if the row is empty or the title is NULL. Use the stored title, not a guess from the first user line, when that title is already worthy.
+- **Worthy title:** `Kind: Name` plus an optional trailing Roman numeral. Examples: `Skill: read-doc III`, `Plugin: Fleet Plugin II`. A title is worthy when it names the actual work and is not a cut fragment, a date, or a generic label like `New chat`.
+- **If the stored title is worthy:** keep the words. The next window title is that title with the trailing Roman numeral incremented by 1. No numeral means append ` II`.
+- **If the stored title is not worthy:** build a base title, rename this session to it, and give the next window that base plus ` II`.
+  - The work is a skill: `Skill: <skill name>`
+  - The work is a plugin: `Plugin: <plugin name>`
+  - Otherwise: `Kind: Short name`, where Kind is the thing being worked on and Short name is the specific item.
+  - Rename this session with `hermes sessions rename "$HERMES_SESSION_ID" "<base title>"`. That writes the title the Desktop sidebar reads from `state.db`. Re-read the title before you claim the tab changed. You still cannot rename a window that does not exist yet. The three-line prompt names the next window.
+- If the user passed args, those args describe the next session's focus. Put that in the handoff TL;DR and Open items. Do not put args in the filename unless they are a short slug. Args do not replace a worthy title.
 
 ### 2. Write the file
 
-Save under the OS temp dir:
+Save under the OS temp directory. Resolve that directory on the machine you are on. Do not hardcode a home path or a username.
 
-- Linux/macOS: `/tmp/`
-- Prefer a stable, speakable name: `/tmp/session-handoff-<short-slug>.md`
-- Slug from the current title: lowercase, hyphens, ASCII. Example: `Daystar Hermes bots II` -> `/tmp/session-handoff-daystar-hermes-bots.md`
+- Linux and macOS: `/tmp/`
+- Windows: the directory in the `TEMP` environment variable. That is usually `%LOCALAPPDATA%\Temp`.
+- File name: `session-handoff-<short-slug>.md`
+- Slug from the current title: lowercase, hyphens, ASCII. Example: `Daystar Hermes bots II` becomes `session-handoff-daystar-hermes-bots.md` inside that temp directory.
 - If that path exists from an older wrap of the *same* topic, overwrite only when this wrap is a replacement. Otherwise add `-<YYYYMMDD-HHMM>`.
 
 Do **not** write into the workspace, `~/.hermes/skills/`, or git trees.
@@ -99,14 +108,6 @@ Use this order. Drop a section only if it has no content.
 5. **Reference** - config values, how something works, gotchas. Not a todo list.
 6. **Suggested skills** - skills the next agent should `skill_view` before acting.
 7. **Reference: related sessions** - `@session:<id>` links. Do not dump transcripts.
-
-Vituvo-specific facts that belong in Environment when relevant:
-
-- Machine: sparky.local (DGX Spark) via bambino.local SSH; Hermes home `/home/.vituvo/.hermes`
-- No sudo, no package installs, no symlinks, no project moves without an explicit yes *in that turn*
-- Skills live under `~/.hermes/skills/`. Do not write outside `~/.hermes/` if avoidable
-- Config source of truth: `~/.hermes/config.yaml`. Backups only in `~/.hermes/.zzz-save/config-files-default/`
-- Memory: zvec-memory. Honcho is retired. Do not reintroduce Honcho
 
 ### 4. Verify the write
 
@@ -176,21 +177,17 @@ The three-line prompt is the first user message in the new window. The next agen
 3. Loads **Suggested skills** before acting
 4. Picks up **Open item(s)** - does not redo **What was done**
 
-## Wiring (this machine)
+## Install path
 
-Live skill Hermes loads:
+After the copy in the README, Hermes loads:
 
 ```text
 ~/.hermes/skills/productivity/session-handoff/SKILL.md
 ```
 
-GitHub staging (push out, not the live path):
+Do not also copy it into a profile `skills/` folder. A second copy wins over this one and stops tracking the install.
 
-```text
-~/.hermes/hermes-skills-manager/local/session-handoff/
-```
-
-Standing rule (SOUL.md): wrapping a chat for a new window always uses this skill. Builtin `/handoff` is messenger-only.
+Standing rule: wrapping a chat for a new window uses `/session-handoff`. Builtin `/handoff` is messenger-only.
 
 After install or rename, the user (or you, if asked) should `/reload-skills` so `/session-handoff` appears. This session's slash map is frozen until reload or a new session.
 
@@ -200,6 +197,9 @@ Do not patch `hermes_cli/commands.py` to steal `/handoff`.
 
 - **Calling it `/handoff`.** Builtin wins. The file never gets written. Use `/session-handoff`.
 - **Skipping disk verify.** Next agent reads a missing path and stalls.
+- **Title copied from `hermes sessions list`.** The Title column cuts at about 25 characters. Query `sessions.title` in `$HERMES_HOME/state.db` by `HERMES_SESSION_ID` instead.
+- **Rewriting a worthy title.** If it already names the work, only the Roman numeral changes.
+- **Claiming the Desktop tab changed without a re-read.** `hermes sessions rename` writes the store. Re-read `sessions.title` before you say the tab shows the new name.
 - **Writing into the workspace.** Temp dir only.
 - **Dumping the whole chat.** The file is a brief, not a transcript. Use `@session:` links.
 - **Inventing Open items.** If nothing is open, say so. Do not pad.
@@ -211,7 +211,7 @@ Do not patch `hermes_cli/commands.py` to steal `/handoff`.
 
 ## Verification Checklist
 
-- [ ] File exists at an absolute `/tmp/...` path
+- [ ] File exists at an absolute path inside the OS temp dir
 - [ ] Byte size reported in the reply
 - [ ] TL;DR is one paragraph and actionable alone
 - [ ] Open items have concrete next steps
@@ -226,7 +226,7 @@ Do not patch `hermes_cli/commands.py` to steal `/handoff`.
 
 User: `/session-handoff`
 
-You write `/tmp/session-handoff-daystar-hermes-bots.md`, verify 6965 bytes, then end with:
+You write `session-handoff-daystar-hermes-bots.md` in the OS temp dir, verify the byte size, then end with the absolute path the tool wrote. On Linux that path looks like `/tmp/session-handoff-daystar-hermes-bots.md`. On Windows it looks like `%TEMP%\session-handoff-daystar-hermes-bots.md`.
 
 ```
 Read the handoff file created for this chat window titled "Daystar Hermes bots":
