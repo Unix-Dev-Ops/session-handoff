@@ -33,7 +33,7 @@ Long Hermes Desktop chats die in two ways: the context window fills, or the huma
 
 You (the agent) must:
 
-1. Write a handoff markdown file to the OS temp directory (not the workspace).
+1. Write a handoff markdown file to the dedicated handoff folder for the active profile (see Procedure 2).
 2. Verify it on disk (path + byte size).
 3. End the reply with a fenced three-line prompt the user can paste into a new chat.
 
@@ -58,7 +58,7 @@ Do **not** use this skill when:
 
 | Token | Owner | Effect |
 | --- | --- | --- |
-| `/session-handoff` | this skill | Summarize, write a file in the OS temp dir, emit the three-line next-window prompt |
+| `/session-handoff` | this skill | Summarize, write a file in the dedicated handoff folder for the active profile, emit the three-line next-window prompt |
 | `/handoff` | Hermes core (`COMMAND_REGISTRY`) | Hand the *current* session to a messaging platform |
 
 Hermes skips auto-registering a skill slash when the slug collides with a builtin. That is why the old local skill named `handoff` could never own `/handoff`. Never rename this skill back to `handoff`.
@@ -83,13 +83,15 @@ If someone types `/handoff` expecting a file, stop and say: use `/session-handof
 
 ### 2. Write the file
 
-Save under the OS temp directory. Resolve that directory on the machine you are on. Do not hardcode a home path or a username.
+Save under the dedicated handoff folder for the active profile:
 
-- Linux and macOS: `/tmp/`
-- Windows: the directory in the `TEMP` environment variable. That is usually `%LOCALAPPDATA%\Temp`.
-- File name: `session-handoff-<short-slug>.md`
-- Slug from the current title: lowercase, hyphens, ASCII. Example: `Daystar Hermes bots II` becomes `session-handoff-daystar-hermes-bots.md` inside that temp directory.
-- If that path exists from an older wrap of the *same* topic, overwrite only when this wrap is a replacement. Otherwise add `-<YYYYMMDD-HHMM>`.
+- In a profile session: `$HERMES_HOME/docs/session-handoff-files/` (for example `~/.hermes/profiles/<profile>/docs/session-handoff-files/`)
+- In the main/default profile: `~/.hermes/docs/session-handoff-files/`
+
+Never use the OS temp directory (`/tmp` or `%TEMP%`). Those folders are pruned and the handoff would be deleted. Create the folder with `mkdir -p` if it does not exist.
+
+- File name: the session tab title with spaces replaced by dashes, prefixed with `session-handoff-` and suffixed with `.md`. For example, the title `Skill: lighthouse II` becomes `session-handoff-skill-lighthouse-ii.md`. Strip punctuation such as colons.
+- If a file with that name already exists in the dedicated folder, do not overwrite it and do not add a date. Add `-2`, then `-3`, `-4`, and so on until a free name is found: `session-handoff-skill-lighthouse-ii-2.md`, `session-handoff-skill-lighthouse-ii-3.md`.
 
 Do **not** write into the workspace, `~/.hermes/skills/`, or git trees.
 
@@ -139,7 +141,7 @@ Rules:
 
 Parse a trailing Roman numeral on the current title (space + numeral at the end).
 
-- No numeral (`Daystar Hermes bots`) -> append ` II` -> `Daystar Hermes bots II`
+- No numeral (`Skill: lighthouse`) -> append ` II` -> `Skill: lighthouse II`
 - ` II` -> ` III`
 - ` III` -> ` IV`
 - ` IV` -> ` V`
@@ -200,18 +202,18 @@ Do not patch `hermes_cli/commands.py` to steal `/handoff`.
 - **Title copied from `hermes sessions list`.** The Title column cuts at about 25 characters. Query `sessions.title` in `$HERMES_HOME/state.db` by `HERMES_SESSION_ID` instead.
 - **Rewriting a worthy title.** If it already names the work, only the Roman numeral changes.
 - **Claiming the Desktop tab changed without a re-read.** `hermes sessions rename` writes the store. Re-read `sessions.title` before you say the tab shows the new name.
-- **Writing into the workspace.** Temp dir only.
+- **Writing into `/tmp`.** Temp folders are pruned. Use the dedicated handoff folder for the active profile instead.
 - **Dumping the whole chat.** The file is a brief, not a transcript. Use `@session:` links.
 - **Inventing Open items.** If nothing is open, say so. Do not pad.
 - **Leaving secrets in.** Redact. Prefer "token in `.env` as XAI_API_KEY" over the value.
 - **Claiming you renamed the next Desktop tab.** You did not. The user pastes the prompt.
-- **Arabic sequel numbers.** `Daystar Hermes bots 2` is wrong. `Daystar Hermes bots II` is right.
+- **Arabic sequel numbers.** `Skill: lighthouse 2` is wrong. `Skill: lighthouse II` is right.
 - **Re-doing completed work** in the next session because What was done was vague. Each done item needs a path or command output.
 - **disable-model-invocation.** That is Claude Code frontmatter. Hermes ignores it for slash registration. Do not add it back; we *want* `/session-handoff` to load this body into the model.
 
 ## Verification Checklist
 
-- [ ] File exists at an absolute path inside the OS temp dir
+- [ ] File exists at an absolute path inside the dedicated handoff folder for the active profile (`$HERMES_HOME/docs/session-handoff-files/` or `~/.hermes/docs/session-handoff-files/` for the main profile)
 - [ ] Byte size reported in the reply
 - [ ] TL;DR is one paragraph and actionable alone
 - [ ] Open items have concrete next steps
@@ -226,12 +228,12 @@ Do not patch `hermes_cli/commands.py` to steal `/handoff`.
 
 User: `/session-handoff`
 
-You write `session-handoff-daystar-hermes-bots.md` in the OS temp dir, verify the byte size, then end with the absolute path the tool wrote. On Linux that path looks like `/tmp/session-handoff-daystar-hermes-bots.md`. On Windows it looks like `%TEMP%\session-handoff-daystar-hermes-bots.md`.
+You write `session-handoff-skill-lighthouse.md` in the dedicated handoff folder for the active profile. On a profile session that path looks like `~/.hermes/profiles/<profile>/docs/session-handoff-files/session-handoff-skill-lighthouse.md`. On the main profile it looks like `~/.hermes/docs/session-handoff-files/session-handoff-skill-lighthouse.md`.
 
 ```
-Read the handoff file created for this chat window titled "Daystar Hermes bots":
-/tmp/session-handoff-daystar-hermes-bots.md
-Name the next chat window "Daystar Hermes bots II"
+Read the handoff file created for this chat window titled "Skill: lighthouse":
+<dedicated handoff folder>/session-handoff-skill-lighthouse.md
+Name the next chat window "Skill: lighthouse II"
 ```
 
 User: `/session-handoff enable showskills plugin only`

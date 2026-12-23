@@ -47,7 +47,7 @@ The lighthouse skill now writes a nightly report. The cron job is not scheduled 
 
 ```text
 Read the handoff file created for this chat window titled "Skill: lighthouse II":
-/tmp/session-handoff-skill-lighthouse.md
+<dedicated handoff folder>/session-handoff-skill-lighthouse.md
 Name the next chat window "Skill: lighthouse III"
 ```
 
@@ -77,14 +77,14 @@ Optional args are the focus of the next session, not a filename:
 
 ## What it does
 
-`/session-handoff` writes a short markdown brief in the OS temp directory, checks the path and byte size, then ends with a three-line prompt for the next window.
+`/session-handoff` writes a short markdown brief in the dedicated handoff folder for the active profile (or the main profile's equivalent), checks the path and byte size, then ends with a three-line prompt for the next window.
 
 | Command | What it does |
 |---------|----------------|
 | `/session-handoff` | Wrap this window. |
 | `/session-handoff <focus>` | Same wrap, with that focus in the open items. |
 
-Linux and macOS write under `/tmp/`. Windows writes under the `TEMP` folder, usually `%LOCALAPPDATA%\Temp`. The file name is `session-handoff-<slug>.md`.
+Handoff files are written to the dedicated handoff folder for the active profile, never to the OS temp directory. The file name is derived from the session title with spaces replaced by dashes, prefixed with `session-handoff-`. If that name already exists, append `-2`, `-3`, and so on.
 
 A worthy title keeps its words. The next window only raises the Roman numeral (`II`, `III`, `IV`). A bad title (a cut fragment, a date, or `New chat`) is replaced with `Skill: <name>`, `Plugin: <name>`, or `Kind: Short name`.
 
